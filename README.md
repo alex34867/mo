@@ -110,12 +110,19 @@ python3 -m http.server 8765
 
 - `墨境.html` — 作品本体，直接打开即玩
 - `README.md` — 本说明
+- [LICENSE](LICENSE) — MIT 许可证
 - `previews/` — 截图与演示
   - `triptych.png` — 同一枚种子的晨岚 / 暮照 / 月白（由作品的「存图」导出图拼合）
   - `dawn.png`、`dusk.png`、`night.png` — 1440×900 界面截图
   - `dialog.png` — 「卷首」说明
   - `mobile.png` — 390×844 移动端
   - `dawn-hi-res.png` — 一次真实「存图」输出，2880×1800
+
+## 许可
+
+作品与代码以 [MIT License](LICENSE) 开源：你可以自由使用、修改、分发与商用，只需保留版权声明和许可声明。
+
+© 2026 alex34867
 
 ## 创作手记
 
