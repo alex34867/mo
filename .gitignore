@@ -1,0 +1,14 @@
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 本地临时文件
+.git_known_hosts
+.tools/
+.pnpm-store/
+node_modules/
+
+# 编辑器
+.idea/
+.vscode/
+*.swp

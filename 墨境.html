@@ -1,0 +1,2366 @@
+<!DOCTYPE html>
+<!--
+  墨境 · 生成式山水
+  单文件、零依赖、可离线运行。Canvas 2D + Web Audio。
+  山、雾、水、舟、题签、印章与泉声，全部由代码在浏览器里当场生成。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>墨境 · 生成式山水</title>
+<meta name="description" content="墨境：一幅由代码当场生成的山水。每一卷由一枚种子展开，可换天色、存图、聆听由浏览器合成的泉声。">
+<meta name="theme-color" content="#edeae0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23a03a2a'/%3E%3Cpath d='M11 45l11-19 8 11 7-9 14 17z' fill='%23f3efe2'/%3E%3C/svg%3E">
+<style>
+:root{
+  color-scheme: light;
+  --ui-fg:#1d3331;
+  --ui-fg-soft:rgba(29,51,49,.70);
+  --ui-glow:rgba(248,245,236,.38);
+  --panel:rgba(246,242,232,.80);
+  --panel-ink:#1d2d2b;
+  --ink:#1e2d2b;
+  --accent:#9c3a2b;
+  --ease:cubic-bezier(.22,.61,.36,1);
+  --ease-out:cubic-bezier(.16,1,.3,1);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+html{background:#edeae0;color-scheme:light}
+body{
+  margin:0;height:100%;overflow:hidden;background:#edeae0;color:var(--ink);
+  font-family:"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overscroll-behavior:none;
+}
+::selection{background:rgba(156,58,43,.22)}
+button{font:inherit}
+#art{position:fixed;inset:0;width:100%;height:100vh;height:100dvh;display:block;background:#e8e5db;touch-action:none;user-select:none;-webkit-user-select:none}
+
+/* 开场纸幕 */
+.veil{position:fixed;inset:0;z-index:40;background:#edeae0;opacity:0;pointer-events:none;transition:opacity .85s var(--ease-out)}
+.veil.is-on{opacity:1;pointer-events:auto;transition:opacity .24s ease}
+.veil-mark{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:12px;background:var(--accent);color:#f6f1e4;display:grid;place-items:center;font-family:"Songti SC","STSong","Noto Serif SC",serif;font-size:25px;line-height:1;box-shadow:0 14px 40px -12px rgba(80,30,20,.45)}
+
+/* 左上角品牌与卷号 */
+.masthead{position:fixed;z-index:10;top:max(22px,env(safe-area-inset-top));left:max(24px,env(safe-area-inset-left));display:flex;align-items:flex-start;gap:12px;color:var(--ui-fg);text-shadow:0 1px 14px var(--ui-glow);pointer-events:none;max-width:calc(100vw - 130px)}
+.sealmark{flex:none;width:28px;height:28px;border-radius:7px;background:var(--accent);color:#f7f3e7;display:grid;place-items:center;font-family:"Songti SC","STSong","Noto Serif SC",serif;font-size:15px;line-height:1;box-shadow:0 8px 22px -8px rgba(110,44,32,.55)}
+.masthead h1{margin:-2px 0 0;font-family:"Songti SC","STSong","Noto Serif SC","Source Han Serif SC",serif;font-weight:600;font-size:19px;line-height:1.2;letter-spacing:.24em}
+.meta{margin-top:7px;display:flex;align-items:center;gap:7px;font-size:11px;line-height:1.3;letter-spacing:.12em;color:var(--ui-fg-soft);white-space:nowrap}
+.meta .dot{width:2px;height:2px;border-radius:50%;background:currentColor;opacity:.8;flex:none}
+#seedLabel{font-variant-numeric:tabular-nums}
+
+/* 提示与通知 */
+.hint{position:fixed;z-index:12;left:50%;bottom:calc(max(22px,env(safe-area-inset-bottom)) + 78px);transform:translateX(-50%);padding:8px 15px;border-radius:999px;background:rgba(246,242,232,.34);border:1px solid rgba(255,255,255,.34);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--ui-fg-soft);font-size:11.5px;letter-spacing:.15em;white-space:nowrap;pointer-events:none;text-shadow:0 1px 10px var(--ui-glow);transition:opacity .7s ease,transform .7s var(--ease-out)}
+.hint.is-gone{opacity:0;transform:translate(-50%,6px)}
+.toast{position:fixed;z-index:30;left:50%;bottom:calc(max(22px,env(safe-area-inset-bottom)) + 78px);transform:translate(-50%,8px);max-width:min(86vw,460px);padding:10px 17px;border-radius:999px;background:rgba(22,36,34,.92);color:#f3efe2;font-size:12px;line-height:1.5;letter-spacing:.08em;text-align:center;box-shadow:0 16px 40px -16px rgba(5,12,12,.65);opacity:0;pointer-events:none;transition:opacity .35s ease,transform .35s var(--ease-out);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.toast.is-visible{opacity:1;transform:translate(-50%,0)}
+
+/* 底部操作台 */
+.dock{position:fixed;z-index:20;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:3px;padding:7px;border-radius:999px;background:var(--panel);border:1px solid rgba(255,255,255,.58);box-shadow:0 24px 60px -26px rgba(8,20,20,.6),0 2px 8px rgba(8,20,20,.06),inset 0 1px 0 rgba(255,255,255,.62);backdrop-filter:blur(22px) saturate(135%);-webkit-backdrop-filter:blur(22px) saturate(135%)}
+.btn{position:relative;appearance:none;-webkit-appearance:none;border:0;background:transparent;color:var(--panel-ink);display:inline-flex;align-items:center;justify-content:center;gap:7px;height:44px;padding:0 14px;border-radius:999px;cursor:pointer;transition:background .25s ease,color .25s ease,transform .18s ease;white-space:nowrap}
+.btn:hover{background:rgba(24,39,37,.065)}
+.btn:active{transform:scale(.96)}
+.btn svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+.btn .label{font-size:12.5px;letter-spacing:.14em;margin-right:-.14em}
+.btn.primary{background:#1b2b29;color:#f3efe2;padding:0 18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 8px 22px -12px rgba(6,17,17,.75)}
+.btn.primary:hover{background:#243735}
+.btn:focus-visible,.sheet-close:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn[aria-pressed="true"]{color:var(--accent);background:rgba(156,58,43,.09)}
+.btn[aria-pressed="true"]::after{content:"";position:absolute;top:8px;right:8px;width:5px;height:5px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px rgba(246,242,232,.92)}
+.btn[aria-pressed="true"] svg{animation:listenPulse 2.2s ease-in-out infinite}
+@keyframes listenPulse{0%,100%{opacity:.55}50%{opacity:1}}
+
+/* 卷首 */
+dialog.about{border:0;padding:0;margin:auto;background:transparent;color:var(--ink);max-width:none;max-height:none;overflow:visible}
+dialog.about::backdrop{background:rgba(7,15,15,.52);backdrop-filter:blur(7px) saturate(120%);-webkit-backdrop-filter:blur(7px) saturate(120%);animation:backdropIn .4s ease both}
+@keyframes backdropIn{from{opacity:0}to{opacity:1}}
+.sheet{position:relative;width:min(640px,calc(100vw - 32px));max-height:min(84dvh,780px);overflow:auto;padding:38px 40px 30px;border-radius:24px;background:radial-gradient(120% 90% at 18% 0%,#fcf9f1 0%,#f3efe4 62%,#eee9dc 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),0 50px 100px -38px rgba(4,12,12,.7);animation:sheetIn .5s var(--ease-out) both;scrollbar-width:thin;scrollbar-color:rgba(30,45,43,.22) transparent}
+@keyframes sheetIn{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
+.sheet::-webkit-scrollbar{width:8px}
+.sheet::-webkit-scrollbar-thumb{background:rgba(30,45,43,.18);border-radius:99px}
+.sheet-close{position:absolute;top:16px;right:16px;width:36px;height:36px;border-radius:50%;border:1px solid rgba(30,45,43,.14);background:rgba(255,255,255,.34);color:#344543;display:grid;place-items:center;cursor:pointer;transition:background .2s ease,transform .2s ease}
+.sheet-close:hover{background:rgba(255,255,255,.7);transform:rotate(90deg)}
+.sheet-close svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+.sheet-kicker{font-size:10.5px;letter-spacing:.34em;color:var(--accent);margin-bottom:16px;text-transform:uppercase}
+.sheet h2{margin:0 0 18px;font-family:"Songti SC","STSong","Noto Serif SC",serif;font-size:31px;font-weight:600;line-height:1.52;letter-spacing:.06em;color:#1b2b29}
+.sheet-lead{margin:0 0 26px;font-family:"Songti SC","STSong","Noto Serif SC",serif;font-size:14px;line-height:2.02;letter-spacing:.03em;color:rgba(27,43,41,.8)}
+.sheet-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px 28px;margin-bottom:24px}
+.sheet-item{display:flex;gap:11px;align-items:flex-start;padding-top:12px;border-top:1px solid rgba(30,45,43,.13)}
+.sheet-item .ch{flex:none;font-family:"Songti SC","STSong","Noto Serif SC",serif;font-size:20px;line-height:1.2;color:var(--accent)}
+.sheet-item p{margin:0;font-size:12.5px;line-height:1.92;letter-spacing:.02em;color:rgba(27,43,41,.76)}
+.sheet-note{margin:0;padding-top:18px;border-top:1px solid rgba(30,45,43,.13);font-size:11.5px;line-height:1.85;letter-spacing:.06em;color:rgba(27,43,41,.58)}
+.sheet-keys{display:flex;flex-wrap:wrap;gap:9px 16px;margin-top:16px;font-size:10.5px;letter-spacing:.06em;color:rgba(27,43,41,.58)}
+.sheet-keys span{display:inline-flex;align-items:center;gap:6px}
+.sheet-keys kbd{display:inline-block;padding:2px 6px;border:1px solid rgba(30,45,43,.15);border-bottom-width:2px;border-radius:5px;background:rgba(255,255,255,.38);font:inherit;font-size:10px;color:#3d4d4a}
+
+.noscript{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:32px;text-align:center;background:#edeae0;font-family:"Songti SC","STSong",serif;line-height:1.9;color:#1e2d2b}
+
+@media (max-width:760px){
+  .btn{width:44px;padding:0}
+  .btn.primary{width:48px;padding:0}
+  .btn .label{display:none}
+  .dock{padding:6px;gap:2px}
+  .masthead{top:max(16px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));gap:10px}
+  .masthead h1{font-size:17px}
+  .sealmark{width:24px;height:24px;font-size:13px;border-radius:6px}
+  .meta{font-size:10.5px;letter-spacing:.1em;margin-top:6px}
+  .hint{font-size:10.5px;letter-spacing:.13em}
+  .sheet{padding:30px 24px 24px;border-radius:18px;max-height:84dvh}
+  .sheet h2{font-size:25px}
+  .sheet-lead{font-size:13px;line-height:1.95;margin-bottom:20px}
+  .sheet-grid{grid-template-columns:1fr;gap:15px;margin-bottom:18px}
+  .sheet-item{padding-top:11px}
+  .sheet-note{font-size:11px}
+}
+@media (max-width:560px){
+  .meta-role,.meta-role + .dot{display:none}
+  .hint{letter-spacing:.1em;padding:7px 12px}
+}
+@media (max-width:340px){
+  .btn{width:40px}
+  .btn.primary{width:44px}
+  .dock{padding:5px;gap:1px}
+  .masthead{gap:8px}
+  .masthead h1{font-size:16px}
+  .meta{font-size:10px;letter-spacing:.06em}
+}
+@media (max-height:480px){
+  .hint{display:none}
+  .sheet{padding:26px 26px 22px;max-height:82dvh}
+}
+@media (hover:none){
+  .sheet-keys{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important;scroll-behavior:auto !important}
+}
+</style>
+</head>
+<body>
+
+<canvas id="art" role="img" aria-label="生成式水墨山水"></canvas>
+
+<div class="veil is-on" id="veil" aria-hidden="true"><div class="veil-mark">墨</div></div>
+
+<header class="masthead">
+  <span class="sealmark" aria-hidden="true">墨</span>
+  <div>
+    <h1>墨境</h1>
+    <div class="meta">
+      <span class="meta-role">生成式山水</span><span class="dot" aria-hidden="true"></span>
+      <span id="moodName">晨岚</span><span class="dot" aria-hidden="true"></span>
+      <span id="seedLabel">卷 000000</span>
+    </div>
+  </div>
+</header>
+
+<div class="hint" id="hint" aria-hidden="true">移动 · 山水随行 · 点水成纹</div>
+
+<nav class="dock" aria-label="画卷操作">
+  <button class="btn" id="btnAbout" type="button" title="卷首（I）" aria-label="打开卷首" aria-keyshortcuts="I" aria-haspopup="dialog" aria-controls="aboutDialog">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5h9A1.5 1.5 0 0 1 17.5 6v12.5H8.5A2.5 2.5 0 0 1 6 16V5.5A1 1 0 0 1 7 4.5Z"/><path d="M6 16a2.5 2.5 0 0 1 2.5-2.5h9"/><path d="M10 9h4M10 12h4.5"/></svg>
+    <span class="label">卷首</span>
+  </button>
+  <button class="btn" id="btnMood" type="button" title="换天色（M）" aria-label="更换天色" aria-keyshortcuts="M">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.1"/><path d="M12 2.6v2.1M12 19.3v2.1M2.6 12h2.1M19.3 12h2.1M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M18.6 5.4l-1.5 1.5M6.9 17.1l-1.5 1.5"/></svg>
+    <span class="label">天色</span>
+  </button>
+  <button class="btn primary" id="btnRegen" type="button" title="换一幅（空格）" aria-label="换一幅山水" aria-keyshortcuts="Space">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h2.7c2.2 0 3.4.9 4.6 2.6l1.4 2.1c1.2 1.7 2.4 2.6 4.6 2.6H20"/><path d="M4 17h2.7c2.2 0 3.4-.9 4.6-2.6l1.4-2.1c1.2-1.7 2.4-2.6 4.6-2.6H20"/><path d="M17.3 4.2 20 7l-2.7 2.8M17.3 14.2 20 17l-2.7 2.8"/></svg>
+    <span class="label">换一幅</span>
+  </button>
+  <button class="btn" id="btnAudio" type="button" title="听泉（A）· 建议戴耳机" aria-label="开启听泉音景" aria-pressed="false" aria-keyshortcuts="A">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10v4M7.5 7v10M11.5 4.5v15M15.5 8v8M19.5 10.5v3"/></svg>
+    <span class="label">听泉</span>
+  </button>
+  <button class="btn" id="btnSave" type="button" title="存图（S）· 2 倍分辨率" aria-label="保存画卷图片" aria-keyshortcuts="S">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4"/><path d="M4.5 19.5h15"/></svg>
+    <span class="label">存图</span>
+  </button>
+  <button class="btn" id="btnShare" type="button" title="分享（C）· 复制链接" aria-label="复制画卷链接" aria-keyshortcuts="C">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.2 13.8a4.2 4.2 0 0 1 0-5.9l2.2-2.2a4.2 4.2 0 0 1 5.9 5.9l-1.3 1.3"/><path d="M13.8 10.2a4.2 4.2 0 0 1 0 5.9l-2.2 2.2a4.2 4.2 0 0 1-5.9-5.9l1.3-1.3"/></svg>
+    <span class="label">分享</span>
+  </button>
+</nav>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<dialog class="about" id="aboutDialog" aria-labelledby="aboutTitle">
+  <div class="sheet">
+    <button class="sheet-close" id="aboutClose" type="button" aria-label="关闭卷首" title="关闭">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <div class="sheet-kicker">卷首 · ABOUT</div>
+    <h2 id="aboutTitle">一幅山水，<br>由一枚种子长成。</h2>
+    <p class="sheet-lead">「墨境」不是一张预先画好的图，而是一套会呼吸的笔墨。每一卷都由一枚种子展开：山脊借噪声与峰形叠出，雾沿画卷缓缓流动，水面把山影与天光揉碎。扁舟、飞鸟与落絮，让静止的山水有了呼吸。</p>
+    <div class="sheet-grid">
+      <div class="sheet-item"><span class="ch">山</span><p>四重远近，以墨色浓淡与雾气拉开空间。换一枚种子，换一重峰峦。</p></div>
+      <div class="sheet-item"><span class="ch">水</span><p>山影倒映、光路碎金；轻点水面，涟漪会从指尖漾开。</p></div>
+      <div class="sheet-item"><span class="ch">意</span><p>晨岚、暮照、月白。同一处山水，三种光线，三套题签。</p></div>
+      <div class="sheet-item"><span class="ch">声</span><p>五声音阶与风声水声，全部由浏览器实时合成。建议戴上耳机。</p></div>
+    </div>
+    <p class="sheet-note">每一卷由种子唯一确定 · 复制链接即可重见此景 · 全部画面与声音由代码当场生成 · 无需联网</p>
+    <div class="sheet-keys">
+      <span><kbd>空格</kbd>换一幅</span>
+      <span><kbd>M</kbd>换天色</span>
+      <span><kbd>A</kbd>听泉</span>
+      <span><kbd>S</kbd>存图</span>
+      <span><kbd>C</kbd>分享</span>
+      <span><kbd>I</kbd>卷首</span>
+      <span><kbd>F</kbd>全屏</span>
+    </div>
+  </div>
+</dialog>
+
+<noscript>
+  <style>.veil{display:none}</style>
+  <div class="noscript">墨境需要 JavaScript 来研墨。<br>请启用后重新打开此页。</div>
+</noscript>
+
+<script>
+(() => {
+  'use strict';
+
+  const TAU = Math.PI * 2;
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const $ = (sel) => document.querySelector(sel);
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  /* ---------- 随机与噪声 ---------- */
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function hashStr(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function noise1Factory(seed) {
+    const hash = (i) => {
+      let h = Math.imul((i | 0) ^ seed, 0x27d4eb2d);
+      h ^= h >>> 15;
+      h = Math.imul(h, 0x85ebca6b);
+      h ^= h >>> 13;
+      return (h >>> 0) / 4294967296;
+    };
+    return (x) => {
+      const i = Math.floor(x);
+      const f = x - i;
+      const u = f * f * (3 - 2 * f);
+      return hash(i) * (1 - u) + hash(i + 1) * u;
+    };
+  }
+
+  function fbm1(noise, x, oct) {
+    let sum = 0, amp = 0.5, norm = 0, freq = 1;
+    for (let i = 0; i < oct; i++) {
+      sum += amp * noise(x * freq);
+      norm += amp;
+      amp *= 0.5;
+      freq *= 2.03;
+    }
+    return sum / norm;
+  }
+
+  function ridged1Factory(seed) {
+    const noise = noise1Factory(seed);
+    return (x, oct) => {
+      let sum = 0, amp = 0.5, norm = 0, freq = 1;
+      for (let i = 0; i < oct; i++) {
+        const n = noise(x * freq);
+        const r = 1 - Math.abs(2 * n - 1);
+        sum += amp * r * r;
+        norm += amp;
+        amp *= 0.5;
+        freq *= 2.07;
+      }
+      return sum / norm;
+    };
+  }
+
+  /* ---------- 颜色 ---------- */
+  function hexToRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function rgba(hex, a) {
+    const [r, g, b] = hexToRgb(hex);
+    return `rgba(${r},${g},${b},${a})`;
+  }
+  function mixHex(a, b, t) {
+    const A = hexToRgb(a), B = hexToRgb(b);
+    const c = A.map((v, i) => Math.round(v + (B[i] - v) * t));
+    return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
+  }
+
+  /* ---------- 离屏画布 ---------- */
+  function makeLayer(w, h, scale) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    return { canvas, ctx, w, h, scale };
+  }
+
+  function softEllipse(ctx, x, y, rx, ry, hex, alpha) {
+    if (rx <= 0 || ry <= 0 || alpha <= 0) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(rx, ry);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, rgba(hex, alpha));
+    g.addColorStop(0.45, rgba(hex, alpha * 0.55));
+    g.addColorStop(1, rgba(hex, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, 1, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /* ---------- 三种天色 ---------- */
+  const MOODS = [
+    {
+      key: 'dawn', name: '晨岚',
+      sky: ['#dce6e0', '#eaece1', '#f4e9d7'],
+      horizonAlpha: 0.20,
+      clouds: { color: '#fff8ea', alpha: 0.30, bands: 3 },
+      sun: { hex: '#f7edd3', core: '#fff9e8', halo: '#f5e4be', y: [0.14, 0.24], size: 0.034, haloAlpha: 0.30 },
+      stars: false, moonCraters: false,
+      layers: [
+        { top: '#a2b6b2', base: '#c9d9d1', aTop: 0.56, aBase: 0.10, height: 0.34, lift: 0.06, rim: '#f1f4e9', rimA: 0.16 },
+        { top: '#79928f', base: '#b3c8c0', aTop: 0.68, aBase: 0.13, height: 0.27, lift: 0.06, rim: '#eef2e7', rimA: 0.18 },
+        { top: '#476462', base: '#9bb2ac', aTop: 0.80, aBase: 0.17, height: 0.20, lift: 0.07, rim: '#eaf0e4', rimA: 0.20 },
+        { top: '#253e3d', base: '#78928b', aTop: 0.88, aBase: 0.24, height: 0.115, lift: 0.05, rim: '#e3ebdf', rimA: 0.22 }
+      ],
+      water: { top: '#c7d8d2', mid: '#a5bbb5', bottom: '#7a958f', ripple: '#f5f6ea', glow: '#fff5da', lightA: 0.30, reflA: 0.50 },
+      mist: { hex: '#f6f6ee', alphas: [0.64, 0.50, 0.38] },
+      boat: { hull: '#1c2f2e', awning: '#3c514d', figure: '#1d3130', lantern: false, lamp: '#ffd796' },
+      birds: { color: '#263d3b', count: 4 },
+      particles: 'petals', particleColors: ['#fff8f2', '#f9efe9'],
+      text: '#223b39', textSoft: 'rgba(34,59,57,.63)', seal: '#a03a2a',
+      starColor: '#eef1df',
+      vignette: 'rgba(25,43,38,.20)', grainAlpha: 0.55,
+      chrome: '#1d3331', chromeSoft: 'rgba(29,51,49,.70)', uiGlow: 'rgba(248,245,236,.38)',
+      bank: '#112524', reed: '#1b302d', reedHead: '#7a6446',
+      poems: [
+        ['晓雾初收山有色', '晨光欲动水无声'],
+        ['一川烟雨藏山色', '半日闲舟载水声'],
+        ['云起千峰外', '舟行一水间'],
+        ['山从雾里醒', '舟自画中行']
+      ]
+    },
+    {
+      key: 'dusk', name: '暮照',
+      sky: ['#e6c5a3', '#f1c9a6', '#f7d9b3'],
+      horizonAlpha: 0.26,
+      clouds: { color: '#ffe3c7', alpha: 0.28, bands: 3 },
+      sun: { hex: '#ffd8a0', core: '#ffeac7', halo: '#f6a25f', y: [0.27, 0.36], size: 0.044, haloAlpha: 0.34 },
+      stars: false, moonCraters: false,
+      layers: [
+        { top: '#b18f87', base: '#e7b99f', aTop: 0.58, aBase: 0.12, height: 0.34, lift: 0.06, rim: '#fbe2c7', rimA: 0.20 },
+        { top: '#7f6068', base: '#d2a48f', aTop: 0.70, aBase: 0.15, height: 0.27, lift: 0.06, rim: '#f7d7bb', rimA: 0.22 },
+        { top: '#473b4c', base: '#b08883', aTop: 0.82, aBase: 0.19, height: 0.20, lift: 0.07, rim: '#f1cfb4', rimA: 0.24 },
+        { top: '#251e2f', base: '#725768', aTop: 0.89, aBase: 0.26, height: 0.115, lift: 0.05, rim: '#e9c4aa', rimA: 0.25 }
+      ],
+      water: { top: '#dbb29c', mid: '#b58b83', bottom: '#6a5061', ripple: '#ffe3c4', glow: '#ffd08f', lightA: 0.48, reflA: 0.52 },
+      mist: { hex: '#f8e3cb', alphas: [0.54, 0.45, 0.34] },
+      boat: { hull: '#1d1828', awning: '#43343f', figure: '#1d1828', lantern: false, lamp: '#ffd796' },
+      birds: { color: '#39272b', count: 5 },
+      particles: 'leaves', particleColors: ['#a65a3b', '#c17a4e', '#8a4b35'],
+      text: '#392624', textSoft: 'rgba(57,38,36,.64)', seal: '#9d3528',
+      starColor: '#f3e7cf',
+      vignette: 'rgba(35,20,24,.24)', grainAlpha: 0.55,
+      chrome: '#33211d', chromeSoft: 'rgba(51,33,29,.72)', uiGlow: 'rgba(255,236,205,.35)',
+      bank: '#19131f', reed: '#261e26', reedHead: '#7d5b3d',
+      poems: [
+        ['归鸟衔来山外日', '晚风吹软水中天'],
+        ['一篙撑破斜阳影', '半岭染成秋水红'],
+        ['落日熔金处', '孤舟载晚烟'],
+        ['日暮千山紫', '舟归一水红']
+      ]
+    },
+    {
+      key: 'night', name: '月白',
+      sky: ['#081621', '#102736', '#23414e'],
+      horizonAlpha: 0.16,
+      clouds: { color: '#adc5cb', alpha: 0.10, bands: 2 },
+      sun: { hex: '#e7eddf', core: '#f7f7ea', halo: '#9fc1c9', y: [0.13, 0.22], size: 0.036, haloAlpha: 0.25 },
+      stars: true, moonCraters: true,
+      layers: [
+        { top: '#6b8192', base: '#28465a', aTop: 0.60, aBase: 0.12, height: 0.34, lift: 0.06, rim: '#c6dbe0', rimA: 0.20 },
+        { top: '#3b5368', base: '#1b3348', aTop: 0.72, aBase: 0.15, height: 0.27, lift: 0.06, rim: '#bcd2d8', rimA: 0.22 },
+        { top: '#1a2f45', base: '#0f2234', aTop: 0.84, aBase: 0.19, height: 0.20, lift: 0.07, rim: '#aec8ce', rimA: 0.24 },
+        { top: '#091828', base: '#071423', aTop: 0.92, aBase: 0.28, height: 0.115, lift: 0.05, rim: '#9db9c1', rimA: 0.22 }
+      ],
+      water: { top: '#1c384b', mid: '#10293b', bottom: '#06121d', ripple: '#c3d7dc', glow: '#f0f1dc', lightA: 0.62, reflA: 0.55 },
+      mist: { hex: '#a9c2ca', alphas: [0.30, 0.25, 0.22] },
+      boat: { hull: '#050f18', awning: '#122330', figure: '#050f18', lantern: true, lamp: '#ffd28a' },
+      birds: { color: '#0b1a26', count: 0 },
+      particles: 'fireflies', particleColors: ['#f7e6a0'],
+      text: '#e8ecde', textSoft: 'rgba(232,236,222,.60)', seal: '#bd4735',
+      starColor: '#eef1df',
+      vignette: 'rgba(2,9,15,.42)', grainAlpha: 0.40,
+      chrome: '#e7ecde', chromeSoft: 'rgba(231,236,222,.70)', uiGlow: 'rgba(0,10,15,.5)',
+      bank: '#040c15', reed: '#0c1923', reedHead: '#554637',
+      poems: [
+        ['一江月色无人管', '载得清辉到客舟'],
+        ['月出山更静', '舟行水自明'],
+        ['半江渔火明如豆', '一枕清辉梦入山'],
+        ['一笛吹开云外月', '半篙撑入镜中天']
+      ]
+    }
+  ];
+
+  /* ---------- 天空 ---------- */
+  function buildSky(scene) {
+    const { w, h, u, waterY, scale, pal } = scene;
+    const sky = makeLayer(w, h, scale);
+    const c = sky.ctx;
+
+    const grad = c.createLinearGradient(0, 0, 0, waterY * 1.04);
+    grad.addColorStop(0, pal.sky[0]);
+    grad.addColorStop(0.58, pal.sky[1]);
+    grad.addColorStop(1, pal.sky[2]);
+    c.fillStyle = grad;
+    c.fillRect(0, 0, w, h);
+
+    // 天际的一抹光
+    softEllipse(c, scene.lightX, waterY - u * 0.01, w * 0.62, u * 0.18, pal.sun.halo, pal.horizonAlpha);
+
+    // 云带：由许多极软的椭圆叠出
+    const crng = scene.rngFor('clouds', true);
+    for (let b = 0; b < pal.clouds.bands; b++) {
+      const cx = w * (0.08 + crng() * 0.84);
+      const cy = h * (0.13 + b * 0.085) + (crng() - 0.5) * h * 0.05;
+      const cluster = 9 + Math.floor(crng() * 6);
+      for (let k = 0; k < cluster; k++) {
+        const dx = (crng() - 0.5) * w * (0.22 + crng() * 0.16);
+        const dy = (crng() - 0.5) * u * 0.035;
+        const rx = w * (0.03 + crng() * 0.075);
+        const ry = u * (0.007 + crng() * 0.012);
+        softEllipse(c, cx + dx, cy + dy, rx * 2.2, ry, pal.clouds.color, pal.clouds.alpha * (0.25 + crng() * 0.5));
+      }
+    }
+
+    // 日 / 月
+    const r = u * pal.sun.size;
+    const sx = scene.lightX;
+    const sy = scene.lightY;
+    const halo = c.createRadialGradient(sx, sy, r * 0.2, sx, sy, r * 8.6);
+    halo.addColorStop(0, rgba(pal.sun.halo, pal.sun.haloAlpha));
+    halo.addColorStop(0.32, rgba(pal.sun.halo, pal.sun.haloAlpha * 0.4));
+    halo.addColorStop(1, rgba(pal.sun.halo, 0));
+    c.fillStyle = halo;
+    c.beginPath();
+    c.arc(sx, sy, r * 8.6, 0, TAU);
+    c.fill();
+
+    const disc = c.createRadialGradient(sx - r * 0.18, sy - r * 0.2, r * 0.08, sx, sy, r);
+    disc.addColorStop(0, pal.sun.core);
+    disc.addColorStop(0.72, pal.sun.hex);
+    disc.addColorStop(1, pal.sun.hex);
+    c.fillStyle = disc;
+    c.beginPath();
+    c.arc(sx, sy, r, 0, TAU);
+    c.fill();
+
+    if (pal.moonCraters) {
+      c.save();
+      c.beginPath();
+      c.arc(sx, sy, r, 0, TAU);
+      c.clip();
+      const mrng = scene.rngFor('moon-craters', true);
+      for (let i = 0; i < 5; i++) {
+        softEllipse(
+          c,
+          sx + (mrng() - 0.5) * r * 1.3,
+          sy + (mrng() - 0.5) * r * 1.3,
+          r * (0.12 + mrng() * 0.2),
+          r * (0.1 + mrng() * 0.16),
+          '#8b9c98',
+          0.08 + mrng() * 0.06
+        );
+      }
+      c.restore();
+    }
+
+    scene.sky = sky;
+  }
+
+  function buildStars(scene) {
+    scene.stars = [];
+    scene.shooting = null;
+    if (!scene.pal.stars) return;
+    const { w, h, waterY, u, pal } = scene;
+    const rng = scene.rngFor('stars', true);
+    const count = clamp(Math.round((w * h) / 13000), 60, 170);
+    const minDist = u * pal.sun.size * 2.5;
+    let guard = 0;
+    while (scene.stars.length < count && guard < count * 5) {
+      guard++;
+      const x = rng() * w;
+      const y = Math.pow(rng(), 1.35) * waterY * 0.96;
+      if (Math.hypot(x - scene.lightX, y - scene.lightY) < minDist) continue;
+      scene.stars.push({
+        x, y,
+        r: 0.35 + Math.pow(rng(), 2.6) * 1.35,
+        a: 0.28 + rng() * 0.55,
+        phase: rng() * TAU,
+        speed: 0.5 + rng() * 1.5,
+        big: rng() < 0.06
+      });
+    }
+    const srng = scene.rngFor('shooting', true);
+    scene.shooting = {
+      every: 15 + srng() * 13,
+      offset: srng() * 20,
+      x: w * (0.18 + srng() * 0.44),
+      y: h * (0.09 + srng() * 0.2),
+      len: u * (0.10 + srng() * 0.06),
+      angle: 0.55 + srng() * 0.35,
+      duration: 1.05
+    };
+  }
+
+  function drawStars(ctx, scene, t) {
+    if (!scene.pal.stars) return;
+    const { stars, pal, shooting } = scene;
+    ctx.save();
+    ctx.fillStyle = pal.starColor || '#eef1df';
+    for (const s of stars) {
+      const a = s.a * (0.68 + 0.32 * Math.sin(t * s.speed + s.phase));
+      ctx.globalAlpha = Math.max(0, a);
+      if (s.r < 0.9) {
+        ctx.fillRect(s.x, s.y, s.r * 1.2, s.r * 1.2);
+      } else {
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, TAU);
+        ctx.fill();
+      }
+      if (s.big) {
+        ctx.globalAlpha = Math.max(0, a * 0.22);
+        ctx.fillRect(s.x - s.r * 2.5, s.y - 0.35, s.r * 5, 0.7);
+        ctx.fillRect(s.x - 0.35, s.y - s.r * 2.5, 0.7, s.r * 5);
+      }
+    }
+    ctx.restore();
+
+    if (shooting) {
+      const local = ((t + shooting.offset) % shooting.every + shooting.every) % shooting.every;
+      if (local < shooting.duration) {
+        const k = local / shooting.duration;
+        const alpha = Math.sin(Math.PI * k);
+        const dx = Math.cos(shooting.angle);
+        const dy = Math.sin(shooting.angle);
+        const hx = shooting.x - dx * shooting.len * k;
+        const hy = shooting.y + dy * shooting.len * k;
+        const tx = hx + dx * shooting.len * 0.6;
+        const ty = hy - dy * shooting.len * 0.6;
+        const g = ctx.createLinearGradient(hx, hy, tx, ty);
+        g.addColorStop(0, rgba(pal.starColor || '#eef1df', alpha * 0.85));
+        g.addColorStop(1, rgba(pal.starColor || '#eef1df', 0));
+        ctx.save();
+        ctx.strokeStyle = g;
+        ctx.lineWidth = 1.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(hx, hy);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  /* ---------- 山峦 ---------- */
+  function buildMountain(scene, index) {
+    const { w, u, waterY, margin, scale, pal } = scene;
+    const cfg = pal.layers[index];
+    const amp = u * cfg.height;
+    const layerW = w + margin * 2;
+    const layerH = waterY + 2;
+    const layer = makeLayer(layerW, layerH, scale);
+    const c = layer.ctx;
+    const rng = scene.rngFor('mount-' + index);
+    const span = layerW;
+    const divisors = [230, 300, 360, 380];
+    const mins = [3, 2, 2, 2];
+    const count = clamp(Math.round(span / divisors[index]), mins[index], 10);
+    const seg = span / count;
+    const peaks = [];
+
+    // 主峰：间距不匀，左右肩各不相同
+    const mainCount = count + 2;
+    for (let i = 0; i < mainCount; i++) {
+      const t = (i - 0.5) / count;
+      const cx = -margin + t * span + (rng() - 0.5) * seg * 0.85;
+      const edge = (i === 0 || i === mainCount - 1) ? 0.9 : 1;
+      const hf = 0.34 + rng() * 0.66;
+      const hw = seg * (0.62 + rng() * 0.72) * 1.15;
+      peaks.push({
+        cx,
+        hwL: hw * (0.72 + rng() * 0.55),
+        hwR: hw * (0.72 + rng() * 0.55),
+        h: amp * hf * edge,
+        pow: 1.0 + rng() * 1.2
+      });
+    }
+    // 伴峰：贴着主峰长出的肩与次峰
+    for (let i = 0; i < count * 2; i++) {
+      const host = peaks[Math.floor(rng() * mainCount)];
+      const side = rng() < 0.5 ? -1 : 1;
+      const hw = seg * (0.18 + rng() * 0.3);
+      peaks.push({
+        cx: host.cx + side * seg * (0.35 + rng() * 0.55),
+        hwL: hw * (0.8 + rng() * 0.5),
+        hwR: hw * (0.8 + rng() * 0.5),
+        h: Math.min(amp, host.h * (0.35 + rng() * 0.4)),
+        pow: 1.0 + rng() * 0.9
+      });
+    }
+
+    const ridged = ridged1Factory((scene.seed ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0);
+    const noise = noise1Factory((scene.seed ^ Math.imul(index + 7, 0x85ebca6b)) >>> 0);
+    const baseLift = amp * cfg.lift;
+    const ridgeY = (x) => {
+      let hgt = 0;
+      for (let k = 0; k < peaks.length; k++) {
+        const p = peaks[k];
+        const d = Math.abs(x - p.cx) / (x < p.cx ? p.hwL : p.hwR);
+        if (d < 1) {
+          const v = p.h * Math.pow(1 - d, p.pow);
+          if (v > hgt) hgt = v;
+        }
+      }
+      // 一条连续的、起伏不定的远脉，让山与山之间不再露出平直的底
+      const soft = amp * (0.10 + 0.50 * Math.pow(ridged(x * 0.0021 + index * 3.1, 4), 1.5));
+      if (soft > hgt) hgt = soft;
+      hgt += (fbm1(noise, x * 0.016 + index * 11.7, 3) - 0.5) * amp * 0.085;
+      hgt += (noise(x * 0.08 + index * 6.1) - 0.5) * amp * 0.025;
+      if (hgt < 0) hgt = 0;
+      return waterY - baseLift - hgt;
+    };
+
+    const step = Math.max(3, 5 - Math.floor(w / 900));
+    const xs = [];
+    for (let x = -margin - 2; x <= w + margin + 2; x += step) xs.push(x);
+    xs.push(w + margin + 2);
+
+    const ridge = new Path2D();
+    const shape = new Path2D();
+    shape.moveTo(xs[0], layerH);
+    for (let i = 0; i < xs.length; i++) {
+      const y = ridgeY(xs[i]);
+      if (i === 0) ridge.moveTo(xs[i], y);
+      else ridge.lineTo(xs[i], y);
+      shape.lineTo(xs[i], y);
+    }
+    shape.lineTo(xs[xs.length - 1], layerH);
+    shape.closePath();
+
+    c.save();
+    c.translate(margin, 0);
+
+    const grad = c.createLinearGradient(0, waterY - amp * 1.25, 0, waterY + 2);
+    grad.addColorStop(0, rgba(cfg.top, cfg.aTop));
+    grad.addColorStop(0.62, rgba(mixHex(cfg.top, cfg.base, 0.5), cfg.aTop * 0.82));
+    grad.addColorStop(0.9, rgba(cfg.base, cfg.aBase * 1.55));
+    grad.addColorStop(1, rgba(cfg.base, cfg.aBase));
+    c.fillStyle = grad;
+    c.fill(shape);
+
+    // 光从日 / 月方向照来，山坡上留一抹亮
+    c.save();
+    c.globalCompositeOperation = 'source-atop';
+    const sunlight = c.createLinearGradient(scene.lightX - u * 0.75, 0, scene.lightX + u * 0.75, 0);
+    sunlight.addColorStop(0, rgba(pal.sun.halo, 0));
+    sunlight.addColorStop(0.42, rgba(pal.sun.halo, 0.075));
+    sunlight.addColorStop(1, rgba(pal.sun.halo, 0));
+    c.fillStyle = sunlight;
+    c.fillRect(-margin, 0, span, layerH);
+    c.restore();
+
+    // 山体内部的细笔触
+    c.save();
+    c.clip(shape);
+    const strokes = Math.round(w / 26) * (index === 0 ? 0.5 : 1);
+    for (let k = 0; k < strokes; k++) {
+      const x = -margin + rng() * span;
+      const top = ridgeY(x);
+      const len = amp * (0.10 + rng() * 0.45);
+      const sway = (rng() - 0.5) * amp * 0.16;
+      const y0 = top - amp * 0.03;
+      c.strokeStyle = rng() < 0.55
+        ? rgba(cfg.top, 0.03 + rng() * 0.04)
+        : rgba(cfg.base, 0.025 + rng() * 0.035);
+      c.lineWidth = 0.5 + rng() * 1.1;
+      c.beginPath();
+      c.moveTo(x, y0);
+      c.quadraticCurveTo(x + sway * 0.4, y0 + len * 0.5, x + sway, y0 + len);
+      c.stroke();
+    }
+    c.restore();
+
+    // 山脊受光
+    if (cfg.rimA > 0) {
+      c.strokeStyle = rgba(cfg.rim, cfg.rimA);
+      c.lineWidth = 1 + index * 0.15;
+      c.lineJoin = 'round';
+      c.stroke(ridge);
+    }
+    c.restore();
+
+    layer.depth = [0.26, 0.5, 0.78, 1][index];
+    layer.cfg = cfg;
+    return layer;
+  }
+
+  /* ---------- 雾 ---------- */
+  function buildMist(scene) {
+    const { pal, scale } = scene;
+    const make = (salt) => {
+      const rng = scene.rngFor('mist-' + pal.key + '-' + salt, true);
+      const W = 620;
+      const H = 230;
+      const tile = makeLayer(W, H, scale);
+      const c = tile.ctx;
+      for (let i = 0; i < 26; i++) {
+        const x = rng() * W;
+        const y = H * (0.45 + (rng() - 0.5) * 0.42);
+        const rx = 42 + rng() * 130;
+        const ry = 16 + rng() * 42;
+        const a = 0.13 + rng() * 0.19;
+        for (const ox of [-W, 0, W]) softEllipse(c, x + ox, y, rx, ry, pal.mist.hex, a);
+      }
+      c.globalCompositeOperation = 'destination-in';
+      const g = c.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(0.22, 'rgba(0,0,0,0.92)');
+      g.addColorStop(0.78, 'rgba(0,0,0,0.92)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, W, H);
+      c.globalCompositeOperation = 'source-over';
+      return { canvas: tile.canvas, w: W, h: H };
+    };
+    scene.mistTiles = [make(1), make(2)];
+  }
+
+  function drawMist(ctx, scene, tile, yCenter, offsetX, alpha) {
+    const { w } = scene;
+    const tileW = tile.w;
+    const tileH = tile.h;
+    const start = ((offsetX % tileW) + tileW) % tileW - tileW;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    for (let x = start; x < w + tileW; x += tileW) {
+      ctx.drawImage(tile.canvas, x, yCenter - tileH / 2, tileW, tileH);
+    }
+    ctx.restore();
+  }
+
+  /* ---------- 水面 ---------- */
+  function buildWater(scene) {
+    const { w, waterY, waterH, scale, pal, margin } = scene;
+    const water = makeLayer(w, waterH, scale);
+    const c = water.ctx;
+
+    const grad = c.createLinearGradient(0, 0, 0, waterH);
+    grad.addColorStop(0, pal.water.top);
+    grad.addColorStop(0.5, pal.water.mid);
+    grad.addColorStop(1, pal.water.bottom);
+    c.fillStyle = grad;
+    c.fillRect(0, 0, w, waterH);
+
+    // 山影倒映：先整幅翻转，再按水波分条错位
+    const refl = makeLayer(w, waterH, scale);
+    const rc = refl.ctx;
+    rc.save();
+    rc.setTransform(scale, 0, 0, -scale, 0, waterY * scale);
+    rc.globalAlpha = pal.water.reflA;
+    for (const layer of scene.layers) {
+      rc.drawImage(layer.canvas, -margin, 0, w + margin * 2, waterY + 2);
+    }
+    rc.restore();
+    const band = 7;
+    for (let y = 0; y < waterH; y += band) {
+      const bh = Math.min(band, waterH - y);
+      const wave = Math.sin(y * 0.06 + (scene.seed % 13)) * (0.8 + (y / waterH) * 3.2);
+      c.drawImage(refl.canvas, 0, y * scale, refl.canvas.width, Math.max(1, bh * scale), wave, y, w, bh + 0.5);
+    }
+    refl.canvas.width = 0;
+    refl.canvas.height = 0;
+
+    const fade = c.createLinearGradient(0, 0, 0, waterH);
+    fade.addColorStop(0, rgba(pal.water.top, 0));
+    fade.addColorStop(0.35, rgba(pal.water.mid, 0.22));
+    fade.addColorStop(1, rgba(pal.water.bottom, 0.82));
+    c.fillStyle = fade;
+    c.fillRect(0, 0, w, waterH);
+
+    // 天光落入水中的一束柔光
+    for (let i = 0; i < 9; i++) {
+      const t = i / 8;
+      softEllipse(
+        c,
+        scene.lightX + Math.sin(i * 2.1) * w * 0.006,
+        waterH * t,
+        w * (0.02 + 0.115 * t),
+        waterH * 0.085,
+        pal.water.glow,
+        0.10 * (1 - t * 0.45)
+      );
+    }
+
+    // 静止的水纹
+    const rrng = scene.rngFor('water-lines');
+    const lines = Math.round(w / 22);
+    for (let i = 0; i < lines; i++) {
+      const y = Math.pow(rrng(), 1.6) * waterH;
+      const len = w * (0.015 + rrng() * 0.08) * (0.6 + (y / waterH) * 0.7);
+      const x = rrng() * w;
+      const a = 0.035 + rrng() * 0.07;
+      c.strokeStyle = rgba(pal.water.ripple, a);
+      c.lineWidth = 0.6 + rrng() * 0.7;
+      c.beginPath();
+      c.moveTo(x - len / 2, y);
+      c.quadraticCurveTo(x, y + (rrng() - 0.5) * 3, x + len / 2, y);
+      c.stroke();
+    }
+
+    scene.water = water;
+  }
+
+  function buildWaterMotion(scene) {
+    const grng = scene.rngFor('glints');
+    scene.glints = [];
+    for (let i = 0; i < 26; i++) {
+      scene.glints.push({
+        t: (i + 0.35 + grng() * 0.3) / 26,
+        x: grng() * 2 - 1,
+        w: 0.35 + grng() * 0.9,
+        th: 0.65 + grng() * 1.1,
+        speed: 0.8 + grng() * 1.7,
+        phase: grng() * TAU,
+        freq: 1.1 + grng() * 1.2
+      });
+    }
+    const rrng = scene.rngFor('motion-ripples');
+    const count = clamp(Math.round(scene.w / 28), 18, 60);
+    scene.motionRipples = [];
+    for (let i = 0; i < count; i++) {
+      scene.motionRipples.push({
+        x: rrng() * scene.w,
+        y: 0.05 + Math.pow(rrng(), 1.2) * 0.9,
+        len: scene.w * (0.015 + rrng() * 0.055),
+        lw: 0.6 + rrng() * 0.8,
+        phase: rrng() * TAU,
+        speed: 0.5 + rrng() * 1.2,
+        amp: 3 + rrng() * 10,
+        a: 0.05 + rrng() * 0.08
+      });
+    }
+  }
+
+  function drawWaterMotion(ctx, scene, t, px) {
+    const { w, waterY, waterH, pal } = scene;
+    ctx.save();
+    ctx.lineCap = 'round';
+
+    // 光路碎金
+    for (const g of scene.glints) {
+      const y = waterY + waterH * (0.015 + 0.97 * Math.pow(g.t, 1.25));
+      const spread = w * (0.018 + 0.12 * g.t);
+      const x = scene.lightX + g.x * spread;
+      const width = w * (0.008 + 0.064 * g.t) * g.w;
+      const flick = 0.5 + 0.5 * Math.sin(t * g.speed * g.freq + g.phase + g.t * 8);
+      const a = pal.water.lightA * (1 - g.t * 0.45) * (0.25 + 0.75 * flick);
+      ctx.strokeStyle = rgba(pal.water.glow, Math.max(0, a));
+      ctx.lineWidth = g.th + g.t * 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x - width, y);
+      ctx.quadraticCurveTo(x, y + g.x, x + width, y + (g.t - 0.5) * 1.2);
+      ctx.stroke();
+    }
+
+    // 游动的水纹
+    for (const r of scene.motionRipples) {
+      const y = waterY + r.y * waterH;
+      const xx = r.x + Math.sin(t * r.speed + r.phase) * r.amp + px * 2;
+      const a = r.a * (0.45 + 0.55 * Math.sin(t * r.speed * 1.6 + r.phase));
+      if (a <= 0) continue;
+      ctx.strokeStyle = rgba(pal.water.ripple, a);
+      ctx.lineWidth = r.lw;
+      ctx.beginPath();
+      ctx.moveTo(xx - r.len / 2, y);
+      ctx.quadraticCurveTo(xx, y + 1.2 * Math.sin(t * r.speed + r.phase), xx + r.len / 2, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* ---------- 飞絮 / 落叶 / 萤火 ---------- */
+  function buildParticles(scene) {
+    const { w, h, scale, pal } = scene;
+    const rng = scene.rngFor('particles', true);
+    const list = [];
+
+    if (pal.particles === 'petals' || pal.particles === 'leaves') {
+      const n = clamp(Math.round(w / 85), 8, 20);
+      for (let i = 0; i < n; i++) {
+        list.push({
+          kind: pal.particles,
+          x: rng() * (w + 90),
+          y: rng() * (h + 30),
+          speedX: (pal.particles === 'leaves' ? 8 : 5) + rng() * 18,
+          fall: 2 + rng() * 8,
+          sway: 6 + rng() * 20,
+          wobble: 0.5 + rng() * 1.4,
+          phase: rng() * TAU,
+          size: pal.particles === 'leaves' ? 2 + rng() * 2.4 : 1.1 + rng() * 1.6,
+          rot: rng() * TAU,
+          rotSpeed: (rng() - 0.5) * 2,
+          alpha: 0.28 + rng() * 0.4,
+          color: pal.particleColors[Math.floor(rng() * pal.particleColors.length)]
+        });
+      }
+    } else if (pal.particles === 'fireflies') {
+      const n = clamp(Math.round(w / 62), 10, 26);
+      for (let i = 0; i < n; i++) {
+        list.push({
+          kind: 'fireflies',
+          x: rng() * w,
+          y: h * (0.36 + rng() * 0.56),
+          ax: 18 + rng() * 55,
+          ay: 10 + rng() * 30,
+          f1: 0.2 + rng() * 0.35,
+          f2: 0.3 + rng() * 0.5,
+          px: rng() * TAU,
+          py: rng() * TAU,
+          phase: rng() * TAU,
+          speed: 0.7 + rng() * 1.1,
+          size: 1 + rng() * 1.7,
+          alpha: 0.5 + rng() * 0.5
+        });
+      }
+    }
+    scene.particles = list;
+
+    if (pal.particles === 'fireflies') {
+      const gs = makeLayer(64, 64, scale);
+      const gc = gs.ctx;
+      const gr = gc.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(255,242,178,0.95)');
+      gr.addColorStop(0.25, 'rgba(255,230,150,0.55)');
+      gr.addColorStop(0.55, 'rgba(255,220,130,0.16)');
+      gr.addColorStop(1, 'rgba(255,220,130,0)');
+      gc.fillStyle = gr;
+      gc.fillRect(0, 0, 64, 64);
+      scene.fireflyGlow = gs;
+    }
+  }
+
+  function drawParticles(ctx, scene, t, px) {
+    const { w, h } = scene;
+    if (!scene.particles.length) return;
+    ctx.save();
+    const spanX = w + 90;
+    const spanY = h + 40;
+    for (const p of scene.particles) {
+      if (p.kind === 'petals' || p.kind === 'leaves') {
+        let x = p.x + t * p.speedX + Math.sin(t * p.wobble + p.phase) * p.sway;
+        x = ((x + 45) % spanX + spanX) % spanX - 45;
+        let y = p.y + t * p.fall + Math.sin(t * p.wobble * 1.7 + p.phase) * p.sway * 0.3;
+        y = ((y + 20) % spanY + spanY) % spanY - 20;
+        ctx.save();
+        ctx.translate(x - px * 3, y);
+        ctx.rotate(p.rot + t * p.rotSpeed);
+        ctx.globalAlpha = Math.max(0, p.alpha * (0.65 + 0.35 * Math.sin(t * p.wobble + p.phase * 2)));
+        ctx.fillStyle = p.color;
+        if (p.kind === 'petals') {
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size * 1.55, p.size * 0.62, 0, 0, TAU);
+          ctx.fill();
+          ctx.globalAlpha *= 0.55;
+          ctx.beginPath();
+          ctx.ellipse(p.size * 0.55, p.size * 0.3, p.size * 0.85, p.size * 0.4, 0.7, 0, TAU);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(-p.size, 0);
+          ctx.quadraticCurveTo(0, -p.size * 0.62, p.size, 0);
+          ctx.quadraticCurveTo(0, p.size * 0.52, -p.size, 0);
+          ctx.fill();
+          ctx.globalAlpha *= 0.55;
+          ctx.strokeStyle = 'rgba(40,25,20,.6)';
+          ctx.lineWidth = 0.55;
+          ctx.beginPath();
+          ctx.moveTo(-p.size * 0.8, 0);
+          ctx.lineTo(p.size * 0.8, 0);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else {
+        const x = p.x + Math.sin(t * p.f1 + p.px) * p.ax - px * 2;
+        const y = p.y + Math.sin(t * p.f2 + p.py) * p.ay;
+        const pulse = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * p.speed + p.phase), 2);
+        const a = p.alpha * pulse;
+        const size = p.size * 10;
+        ctx.globalAlpha = Math.max(0, a);
+        ctx.drawImage(scene.fireflyGlow.canvas, x - size / 2, y - size / 2, size, size);
+        ctx.globalAlpha = Math.min(1, a * 1.5);
+        ctx.fillStyle = '#fff4c4';
+        ctx.beginPath();
+        ctx.arc(x, y, p.size * 0.75, 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  /* ---------- 飞鸟 ---------- */
+  function buildBirds(scene) {
+    const cfg = scene.pal.birds;
+    scene.birds = [];
+    if (!cfg || !cfg.count) return;
+    const rng = scene.rngFor('birds');
+    for (let i = 0; i < cfg.count; i++) {
+      scene.birds.push({
+        x: rng() * scene.w,
+        y: scene.h * (0.15 + rng() * 0.27),
+        speed: (rng() < 0.5 ? -1 : 1) * (12 + rng() * 20),
+        scale: 5 + rng() * 7,
+        phase: rng() * TAU,
+        flap: 2.4 + rng() * 2.2,
+        alpha: 0.45 + rng() * 0.3
+      });
+    }
+  }
+
+  function drawBirds(ctx, scene, t) {
+    const { birds, pal, w } = scene;
+    if (!birds.length) return;
+    ctx.save();
+    ctx.strokeStyle = rgba(pal.birds.color, 1);
+    ctx.lineCap = 'round';
+    const span = w + 180;
+    for (const b of birds) {
+      let xx = b.x + t * b.speed + 90;
+      xx = ((xx % span) + span) % span - 90;
+      const yy = b.y + Math.sin(t * 0.4 + b.phase) * 4;
+      const wing = Math.sin(t * b.flap + b.phase);
+      const s = b.scale;
+      ctx.globalAlpha = b.alpha;
+      ctx.lineWidth = Math.max(1, s * 0.16);
+      ctx.beginPath();
+      ctx.moveTo(xx - s, yy - wing * s * 0.22);
+      ctx.quadraticCurveTo(xx - s * 0.45, yy - s * (0.3 + 0.32 * wing), xx, yy);
+      ctx.quadraticCurveTo(xx + s * 0.45, yy - s * (0.3 + 0.32 * wing), xx + s, yy - wing * s * 0.22);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* ---------- 扁舟 ---------- */
+  function buildBoat(scene) {
+    const rng = scene.rngFor('boat');
+    const { w, h, waterY, waterH } = scene;
+    const L = clamp(Math.min(w, h) * 0.115, 56, 128);
+    scene.boat = {
+      L,
+      x: w * (0.27 + rng() * 0.24),
+      y: waterY + waterH * (0.28 + rng() * 0.18),
+      phase: rng() * TAU,
+      bobSpeed: 0.8 + rng() * 0.5,
+      drift: 5 + rng() * 7,
+      tiltAmp: 0.01 + rng() * 0.008
+    };
+  }
+
+  function drawBoat(ctx, scene, t, px) {
+    const b = scene.boat;
+    const pal = scene.pal;
+    const L = b.L;
+    const x = b.x + Math.sin(t * 0.13 + b.phase) * b.drift + px * 5;
+    const y = b.y + Math.sin(t * b.bobSpeed + b.phase) * (L * 0.018);
+    const tilt = Math.sin(t * b.bobSpeed * 0.7 + b.phase * 1.4) * b.tiltAmp;
+
+    // 水中的淡影
+    ctx.save();
+    ctx.fillStyle = rgba(pal.boat.hull, 0.45);
+    for (let i = 0; i < 3; i++) {
+      const ry = y + L * (0.13 + i * 0.045);
+      const rw = L * (0.5 - i * 0.1) * (1 + 0.05 * Math.sin(t * 1.6 + i));
+      ctx.globalAlpha = 0.25 - i * 0.05;
+      ctx.beginPath();
+      ctx.ellipse(x + Math.sin(t * 0.7 + i) * 2, ry, rw, L * 0.024, 0, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 夜航的灯火
+    if (pal.boat.lantern) {
+      ctx.save();
+      ctx.strokeStyle = rgba(pal.boat.lamp, 0.35);
+      ctx.lineCap = 'round';
+      const lx = x + L * 0.39;
+      for (let i = 0; i < 6; i++) {
+        const yy = y + L * 0.16 + i * 4.2;
+        const ww = L * (0.1 - i * 0.012) * (0.6 + 0.4 * Math.sin(t * 2.2 + i * 1.7));
+        ctx.globalAlpha = 0.4 * (1 - i / 8);
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(lx - ww, yy);
+        ctx.lineTo(lx + ww, yy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+
+    // 船身
+    const hull = new Path2D();
+    hull.moveTo(-0.52 * L, -0.02 * L);
+    hull.quadraticCurveTo(-0.33 * L, 0.17 * L, 0.05 * L, 0.16 * L);
+    hull.quadraticCurveTo(0.38 * L, 0.14 * L, 0.53 * L, -0.05 * L);
+    hull.quadraticCurveTo(0.34 * L, 0.015 * L, 0.1 * L, 0.0);
+    hull.quadraticCurveTo(-0.2 * L, 0.01 * L, -0.52 * L, -0.02 * L);
+    hull.closePath();
+    ctx.fillStyle = rgba(pal.boat.hull, 0.94);
+    ctx.fill(hull);
+    ctx.strokeStyle = rgba(pal.text, 0.16);
+    ctx.lineWidth = Math.max(0.7, L * 0.007);
+    ctx.stroke(hull);
+
+    // 篷
+    const awning = new Path2D();
+    awning.moveTo(-0.18 * L, 0.0);
+    awning.bezierCurveTo(-0.15 * L, -0.13 * L, -0.12 * L, -0.22 * L, -0.02 * L, -0.22 * L);
+    awning.bezierCurveTo(0.1 * L, -0.22 * L, 0.17 * L, -0.13 * L, 0.2 * L, 0.01 * L);
+    awning.quadraticCurveTo(0.0, 0.04 * L, -0.18 * L, 0.0);
+    awning.closePath();
+    ctx.fillStyle = rgba(pal.boat.awning, 0.92);
+    ctx.fill(awning);
+    ctx.strokeStyle = rgba(pal.text, 0.18);
+    ctx.lineWidth = Math.max(0.6, L * 0.006);
+    for (let i = 0; i < 4; i++) {
+      const k = (i + 1) / 5;
+      const x0 = -0.18 * L + k * 0.38 * L;
+      ctx.beginPath();
+      ctx.moveTo(x0, -0.005 * L);
+      ctx.quadraticCurveTo(x0 - 0.02 * L, -0.15 * L, x0 + 0.015 * L, -0.205 * L);
+      ctx.stroke();
+    }
+
+    // 船夫
+    ctx.fillStyle = rgba(pal.boat.figure, 0.95);
+    ctx.beginPath();
+    ctx.moveTo(-0.4 * L, 0.0);
+    ctx.quadraticCurveTo(-0.41 * L, -0.1 * L, -0.35 * L, -0.17 * L);
+    ctx.quadraticCurveTo(-0.29 * L, -0.08 * L, -0.28 * L, 0.0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(-0.35 * L, -0.2 * L, 0.035 * L, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-0.43 * L, -0.21 * L);
+    ctx.quadraticCurveTo(-0.35 * L, -0.275 * L, -0.27 * L, -0.21 * L);
+    ctx.quadraticCurveTo(-0.35 * L, -0.235 * L, -0.43 * L, -0.21 * L);
+    ctx.fill();
+
+    // 篙
+    ctx.strokeStyle = rgba(pal.boat.hull, 0.85);
+    ctx.lineWidth = Math.max(0.8, L * 0.012);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-0.3 * L, -0.16 * L);
+    ctx.lineTo(0.05 * L, 0.24 * L);
+    ctx.stroke();
+
+    // 灯
+    if (pal.boat.lantern) {
+      const lx = 0.39 * L;
+      const ly = -0.12 * L;
+      const glow = ctx.createRadialGradient(lx, ly, 0, lx, ly, L * 0.55);
+      glow.addColorStop(0, 'rgba(255,214,140,0.42)');
+      glow.addColorStop(0.4, 'rgba(255,200,120,0.14)');
+      glow.addColorStop(1, 'rgba(255,200,120,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(lx, ly, L * 0.55, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#ffd99a';
+      ctx.beginPath();
+      ctx.arc(lx, ly, Math.max(1.4, L * 0.028), 0, TAU);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  /* ---------- 岸与芦苇 ---------- */
+  function buildForeground(scene) {
+    const rng = scene.rngFor('reeds');
+    const { w, h } = scene;
+    const bankH = clamp(h * 0.13, 70, 150);
+    const bankW = Math.max(120, w * 0.27);
+    const count = clamp(Math.round(w / 105), 7, 14);
+    const reeds = [];
+    for (let i = 0; i < count; i++) {
+      const t = 0.08 + rng() * 0.76;
+      const x = t * bankW;
+      const mound = Math.pow(1 - t, 1.25);
+      const baseY = h - bankH * (0.25 + 0.55 * mound) + rng() * h * 0.012;
+      reeds.push({
+        x,
+        baseY,
+        height: h * (0.11 + rng() * 0.14),
+        lean: (rng() - 0.35) * w * 0.035,
+        width: 1 + rng() * 1.3,
+        phase: rng() * TAU,
+        sway: 4 + rng() * 10,
+        headSize: 6 + rng() * 8,
+        leaf: rng() < 0.65,
+        leafDir: rng() < 0.5 ? -1 : 1
+      });
+    }
+    scene.foreground = { bankH, bankW, reeds };
+  }
+
+  function drawForeground(ctx, scene, t, px) {
+    const { w, h, pal } = scene;
+    const fg = scene.foreground;
+    const bankW = fg.bankW;
+    const bankH = fg.bankH;
+
+    ctx.save();
+    const grad = ctx.createLinearGradient(0, h - bankH, 0, h);
+    grad.addColorStop(0, rgba(pal.bank, 0.62));
+    grad.addColorStop(1, rgba(pal.bank, 0.95));
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(-4, h + 4);
+    ctx.lineTo(-4, h - bankH * 0.5);
+    ctx.bezierCurveTo(bankW * 0.12, h - bankH * 0.95, bankW * 0.38, h - bankH * 0.95, bankW * 0.58, h - bankH * 0.55);
+    ctx.bezierCurveTo(bankW * 0.75, h - bankH * 0.3, bankW * 0.9, h - bankH * 0.14, bankW, h + 2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = rgba(pal.reed, 0.35);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-4, h - bankH * 0.5);
+    ctx.bezierCurveTo(bankW * 0.12, h - bankH * 0.95, bankW * 0.38, h - bankH * 0.95, bankW * 0.58, h - bankH * 0.55);
+    ctx.stroke();
+
+    for (const r of fg.reeds) {
+      const sway = Math.sin(t * 1.05 + r.phase) * r.sway + px * 3;
+      const topX = r.x + r.lean + sway;
+      const topY = r.baseY - r.height;
+      const cpX = r.x + r.lean * 0.3 + sway * 0.35;
+      const cpY = r.baseY - r.height * 0.55;
+
+      if (r.leaf) {
+        ctx.strokeStyle = rgba(pal.reed, 0.55);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(r.x, r.baseY - r.height * 0.25);
+        ctx.quadraticCurveTo(
+          r.x + r.leafDir * bankW * 0.16,
+          r.baseY - r.height * 0.35,
+          r.x + r.leafDir * bankW * 0.28 + sway * 0.4,
+          r.baseY - r.height * 0.55
+        );
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = rgba(pal.reed, 0.8);
+      ctx.lineWidth = r.width;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(r.x, r.baseY);
+      ctx.quadraticCurveTo(cpX, cpY, topX, topY);
+      ctx.stroke();
+
+      // 苇穗
+      const angle = Math.atan2(topY - cpY, topX - cpX);
+      ctx.save();
+      ctx.translate(topX, topY);
+      ctx.rotate(angle);
+      ctx.fillStyle = rgba(pal.reedHead, 0.82);
+      ctx.beginPath();
+      ctx.ellipse(r.headSize * 0.55, 0, r.headSize * 1.6, r.headSize * 0.42, 0, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = rgba(pal.reedHead, 0.55);
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      for (let j = 0; j < 3; j++) {
+        const off = (j - 1) * r.headSize * 0.35;
+        ctx.moveTo(r.headSize * 0.55, off);
+        ctx.lineTo(r.headSize * 2.1, off + (j - 1) * r.headSize * 0.5 + Math.sin(t * 2 + j + r.phase) * 1.5);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /* ---------- 题签、印章与纸纹 ---------- */
+  function drawSeal(c, cx, cy, s, chars, color) {
+    c.save();
+    const x = cx - s / 2;
+    const y = cy - s / 2;
+    const r = s * 0.16;
+    c.fillStyle = color;
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + s, y, x + s, y + s, r);
+    c.arcTo(x + s, y + s, x, y + s, r);
+    c.arcTo(x, y + s, x, y, r);
+    c.arcTo(x, y, x + s, y, r);
+    c.closePath();
+    c.fill();
+    c.fillStyle = 'rgba(247,240,226,0.93)';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const size = chars.length > 1 ? s * 0.38 : s * 0.56;
+    c.font = '600 ' + size + 'px "Songti SC","STSong","Kaiti SC",serif';
+    if (chars.length > 1) {
+      c.fillText(chars[0], cx, y + s * 0.29);
+      c.fillText(chars[1], cx, y + s * 0.71);
+    } else {
+      c.fillText(chars, cx, y + s * 0.53);
+    }
+    c.restore();
+  }
+
+  function buildOverlay(scene) {
+    const { w, h, scale, pal } = scene;
+    const overlay = makeLayer(w, h, scale);
+    const c = overlay.ctx;
+    const title = '墨境';
+    const tSize = clamp(w * 0.088, 36, 82);
+    const right = Math.max(28, w * 0.045);
+    const titleX = w - right - tSize * 0.55;
+    const top = Math.max(56, Math.min(122, h * 0.1));
+    const step = tSize * 1.12;
+
+    c.save();
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = pal.text;
+    c.font = '500 ' + tSize + 'px "Kaiti SC","STKaiti","KaiTi","BiauKai","Songti SC","STSong","Noto Serif SC",serif';
+    for (let i = 0; i < title.length; i++) {
+      c.fillText(title[i], titleX, top + step * (i + 0.5));
+    }
+    const sealSize = clamp(tSize * 0.38, 22, 34);
+    const sealCY = top + step * title.length + sealSize * 0.85;
+    drawSeal(c, titleX, sealCY, sealSize, '山水', pal.seal);
+
+    if (w >= 680 && h >= 460) {
+      const pSize = clamp(w * 0.0125, 14, 18);
+      const pStep = pSize * 1.44;
+      const poemTop = top + pSize * 0.72;
+      const colGap = pSize * 1.95;
+      const col1 = titleX - tSize * 0.95;
+      const col2 = col1 - colGap;
+      c.font = '400 ' + pSize + 'px "Songti SC","STSong","Noto Serif SC",serif';
+      c.fillStyle = pal.textSoft;
+      const lines = scene.poem;
+      for (let li = 0; li < 2; li++) {
+        const chars = Array.from(lines[li] || '');
+        const cx = li === 0 ? col1 : col2;
+        for (let i = 0; i < chars.length; i++) {
+          c.fillText(chars[i], cx, poemTop + i * pStep);
+        }
+      }
+    }
+    c.restore();
+
+    // 纸纹
+    const grng = scene.rngFor('grain', true);
+    const tile = document.createElement('canvas');
+    tile.width = 256;
+    tile.height = 256;
+    const tctx = tile.getContext('2d');
+    const img = tctx.createImageData(256, 256);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = 128 + (grng() - 0.5) * 95;
+      img.data[i] = v;
+      img.data[i + 1] = v;
+      img.data[i + 2] = v;
+      img.data[i + 3] = Math.floor(grng() * 38);
+    }
+    tctx.putImageData(img, 0, 0);
+    const pattern = c.createPattern(tile, 'repeat');
+    if (pattern) {
+      c.save();
+      c.globalAlpha = pal.grainAlpha;
+      c.globalCompositeOperation = 'soft-light';
+      c.fillStyle = pattern;
+      c.fillRect(0, 0, w, h);
+      c.restore();
+    }
+
+    // 暗角
+    const vg = c.createRadialGradient(
+      w * 0.5, h * 0.46, Math.min(w, h) * 0.24,
+      w * 0.5, h * 0.5, Math.hypot(w, h) * 0.62
+    );
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(0.62, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, pal.vignette);
+    c.fillStyle = vg;
+    c.fillRect(0, 0, w, h);
+
+    scene.overlay = overlay;
+  }
+
+  /* ---------- 成画 ---------- */
+  function buildScene(opts) {
+    const { seed, moodIndex, w, h, scale } = opts;
+    const mood = MOODS[moodIndex] || MOODS[0];
+    const u = Math.min(h, w * 1.05);
+    const waterY = Math.round(h * (w < 600 ? 0.66 : 0.67));
+    const waterH = h - waterY;
+    const maxShift = clamp(w * 0.012, 6, 16);
+    const margin = Math.ceil(maxShift + 8);
+    const scene = {
+      seed: seed >>> 0,
+      moodIndex,
+      mood,
+      pal: mood,
+      w, h, scale, u, waterY, waterH, maxShift, margin,
+      layers: [], stars: [], particles: [], birds: [], ripples: []
+    };
+    scene.rngFor = (name, useMood) => {
+      let hv = (hashStr(name) ^ scene.seed) >>> 0;
+      if (useMood) hv = (hv ^ hashStr(mood.key)) >>> 0;
+      return mulberry32(hv);
+    };
+
+    // 光的位置：同一卷里，晨、暮、夜共用一处光源
+    const lightRng = scene.rngFor('light');
+    scene.lightX = w * (0.29 + lightRng() * 0.21);
+    scene.lightY = h * (mood.sun.y[0] + lightRng() * (mood.sun.y[1] - mood.sun.y[0]));
+
+    const poemRng = scene.rngFor('poem', true);
+    scene.poem = mood.poems[Math.floor(poemRng() * mood.poems.length)];
+
+    buildBoat(scene);
+    buildForeground(scene);
+    buildSky(scene);
+    buildStars(scene);
+    for (let i = 0; i < 4; i++) scene.layers.push(buildMountain(scene, i));
+    buildMist(scene);
+    buildWater(scene);
+    buildWaterMotion(scene);
+    buildParticles(scene);
+    buildBirds(scene);
+    buildOverlay(scene);
+    return scene;
+  }
+
+  function drawScene(ctx, scene, t, px, py, ripples, showRipples) {
+    const { w, h, u, waterY, waterH, margin, maxShift, pal, layers } = scene;
+
+    ctx.save();
+    ctx.drawImage(scene.sky.canvas, 0, 0, w, h);
+    drawStars(ctx, scene, t);
+
+    for (let i = 0; i < layers.length; i++) {
+      const shift = px * maxShift * layers[i].depth;
+      ctx.drawImage(layers[i].canvas, -margin + shift, 0, w + margin * 2, waterY + 2);
+      if (i === 0) {
+        drawMist(ctx, scene, scene.mistTiles[0], waterY - u * 0.20 + py * 2, t * 11 + px * 9, pal.mist.alphas[0]);
+      } else if (i === 1) {
+        drawMist(ctx, scene, scene.mistTiles[1], waterY - u * 0.075, -t * 7 - px * 6, pal.mist.alphas[1]);
+      }
+    }
+
+    drawBirds(ctx, scene, t);
+
+    ctx.drawImage(scene.water.canvas, 0, waterY, w, waterH);
+    drawWaterMotion(ctx, scene, t, px);
+
+    if (showRipples && ripples && ripples.length) drawClickRipples(ctx, scene, t, ripples);
+
+    drawBoat(ctx, scene, t, px);
+    drawMist(ctx, scene, scene.mistTiles[0], waterY + u * 0.015 - py * 2, -t * 8 + px * 5, pal.mist.alphas[2]);
+
+    drawParticles(ctx, scene, t, px);
+    drawForeground(ctx, scene, t, px);
+    ctx.drawImage(scene.overlay.canvas, 0, 0, w, h);
+    ctx.restore();
+  }
+
+  function drawClickRipples(ctx, scene, t, ripples) {
+    const { w, waterY, waterH, pal } = scene;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, waterY, w, waterH);
+    ctx.clip();
+    for (const rip of ripples) {
+      const age = t - rip.start;
+      if (age < 0) continue;
+      for (let k = 0; k < 2; k++) {
+        const a2 = age - k * 0.28;
+        if (a2 < 0) continue;
+        const p = a2 / 2.3;
+        if (p >= 1) continue;
+        const r = (8 + p * 120) * (rip.scale || 1);
+        const alpha = Math.pow(1 - p, 2) * 0.55;
+        ctx.strokeStyle = rgba(pal.water.ripple, alpha);
+        ctx.lineWidth = 1.4 - p * 0.6;
+        ctx.beginPath();
+        ctx.ellipse(rip.x, rip.y, r, r * 0.33, 0, 0, TAU);
+        ctx.stroke();
+      }
+      if (age < 0.35) {
+        const p = age / 0.35;
+        ctx.fillStyle = rgba(pal.water.glow, 0.35 * (1 - p));
+        ctx.beginPath();
+        ctx.ellipse(rip.x, rip.y, 8 + p * 10, 2.5 + p * 3, 0, 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function disposeScene(scene) {
+    if (!scene) return;
+    const parts = [scene.sky, scene.water, scene.overlay, scene.fireflyGlow]
+      .concat(scene.layers || [])
+      .concat(scene.mistTiles || []);
+    for (const part of parts) {
+      if (part && part.canvas) {
+        try {
+          part.canvas.width = 0;
+          part.canvas.height = 0;
+        } catch (e) { /* 无妨 */ }
+      }
+    }
+  }
+
+  /* ---------- 状态与音景 ---------- */
+  const state = {
+    seed: 0,
+    moodIndex: 0,
+    scene: null,
+    W: 0,
+    H: 0,
+    dpr: 1,
+    time: 0,
+    pointer: { x: 0, y: 0, tx: 0, ty: 0 },
+    ripples: [],
+    transitioning: false,
+    pendingResize: false,
+    reducedMotion: false
+  };
+
+  let mainCanvas = null;
+  let mainCtx = null;
+  let ui = {};
+  let lastFrame = 0;
+  let toastTimer = 0;
+  let hintTimer = 0;
+  let resizeTimer = 0;
+  let exporting = false;
+
+  const Soundscape = {
+    ctx: null,
+    master: null,
+    noteBus: null,
+    ambience: null,
+    timer: 0,
+    closeTimer: 0,
+    on: false,
+    scales: [
+      [293.66, 329.63, 369.99, 440.00, 493.88, 587.33, 659.25, 739.99, 880.00],
+      [196.00, 220.00, 246.94, 293.66, 329.63, 392.00, 440.00, 493.88, 587.33],
+      [220.00, 261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25]
+    ],
+    supported() {
+      return !!(window.AudioContext || window.webkitAudioContext);
+    },
+    init() {
+      if (this.ctx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const ac = new AC();
+      this.ctx = ac;
+
+      const master = ac.createGain();
+      master.gain.value = 0;
+      this.master = master;
+      const comp = ac.createDynamicsCompressor();
+      comp.threshold.value = -20;
+      comp.knee.value = 20;
+      comp.ratio.value = 4;
+      comp.attack.value = 0.08;
+      comp.release.value = 0.5;
+      master.connect(comp);
+      comp.connect(ac.destination);
+
+      const noteBus = ac.createGain();
+      noteBus.gain.value = 0.9;
+      this.noteBus = noteBus;
+      const dry = ac.createGain();
+      dry.gain.value = 0.65;
+      noteBus.connect(dry);
+      dry.connect(master);
+      const conv = ac.createConvolver();
+      conv.buffer = this.impulse(ac, 3.0, 2.6);
+      const wet = ac.createGain();
+      wet.gain.value = 0.30;
+      noteBus.connect(conv);
+      conv.connect(wet);
+      wet.connect(master);
+
+      const noise = this.noise(ac, 6);
+      const wind = ac.createBufferSource();
+      wind.buffer = noise;
+      wind.loop = true;
+      const wf = ac.createBiquadFilter();
+      wf.type = 'bandpass';
+      wf.frequency.value = 430;
+      wf.Q.value = 0.65;
+      const wg = ac.createGain();
+      wg.gain.value = 0.20;
+      wind.connect(wf);
+      wf.connect(wg);
+      wg.connect(master);
+
+      const water = ac.createBufferSource();
+      water.buffer = noise;
+      water.loop = true;
+      water.playbackRate.value = 1.25;
+      const waf = ac.createBiquadFilter();
+      waf.type = 'lowpass';
+      waf.frequency.value = 260;
+      waf.Q.value = 0.4;
+      const wag = ac.createGain();
+      wag.gain.value = 0.24;
+      water.connect(waf);
+      waf.connect(wag);
+      wag.connect(master);
+
+      const lfo1 = ac.createOscillator();
+      lfo1.frequency.value = 0.06;
+      const lfo1g = ac.createGain();
+      lfo1g.gain.value = 0.05;
+      lfo1.connect(lfo1g);
+      lfo1g.connect(wg.gain);
+      const lfo2 = ac.createOscillator();
+      lfo2.frequency.value = 0.09;
+      const lfo2g = ac.createGain();
+      lfo2g.gain.value = 0.05;
+      lfo2.connect(lfo2g);
+      lfo2g.connect(wag.gain);
+
+      wind.start();
+      water.start();
+      lfo1.start();
+      lfo2.start();
+      this.ambience = [wind, water, lfo1, lfo2];
+    },
+    impulse(ac, seconds, decay) {
+      const len = Math.floor(ac.sampleRate * seconds);
+      const buf = ac.createBuffer(2, len, ac.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = buf.getChannelData(ch);
+        let lp = 0;
+        for (let i = 0; i < len; i++) {
+          const t = i / len;
+          const white = Math.random() * 2 - 1;
+          lp = lp * 0.72 + white * 0.28;
+          data[i] = lp * Math.pow(1 - t, decay);
+        }
+      }
+      return buf;
+    },
+    noise(ac, seconds) {
+      const len = Math.floor(ac.sampleRate * seconds);
+      const fade = Math.min(len, Math.floor(ac.sampleRate * 0.25));
+      const buf = ac.createBuffer(2, len, ac.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = buf.getChannelData(ch);
+        const tmp = new Float32Array(len + fade);
+        for (let i = 0; i < tmp.length; i++) tmp[i] = Math.random() * 2 - 1;
+        for (let i = 0; i < fade; i++) {
+          const k = i / fade;
+          data[i] = tmp[i] * k + tmp[len + i] * (1 - k);
+        }
+        for (let i = fade; i < len; i++) data[i] = tmp[i];
+      }
+      return buf;
+    },
+    async toggle() {
+      if (!this.supported()) throw new Error('AudioContext is not supported');
+      this.init();
+      try {
+        if (this.ctx.state !== 'running') await this.ctx.resume();
+      } catch (e) { /* 交给下方状态检查 */ }
+      const next = !this.on;
+      if (next && this.ctx.state !== 'running') throw new Error('AudioContext is still suspended');
+      this.on = next;
+      if (next) {
+        clearTimeout(this.closeTimer);
+        this.fade(0.95, 1.2);
+        this.schedule();
+      } else {
+        clearTimeout(this.timer);
+        this.fade(0, 0.6);
+        clearTimeout(this.closeTimer);
+        this.closeTimer = setTimeout(() => {
+          if (!this.on && this.ctx) {
+            const ctx = this.ctx;
+            this.ctx = null;
+            this.master = null;
+            this.noteBus = null;
+            this.ambience = null;
+            try {
+              const p = ctx.close();
+              if (p && typeof p.catch === 'function') p.catch(() => {});
+            } catch (e) { /* 无妨 */ }
+          }
+        }, 750);
+      }
+      return next;
+    },
+    fade(target, dur) {
+      if (!this.ctx || !this.master) return;
+      const g = this.master.gain;
+      const now = this.ctx.currentTime;
+      if (typeof g.cancelAndHoldAtTime === 'function') {
+        g.cancelAndHoldAtTime(now);
+      } else {
+        g.cancelScheduledValues(now);
+        g.setValueAtTime(g.value, now);
+      }
+      g.linearRampToValueAtTime(target, now + dur);
+    },
+    schedule() {
+      if (!this.on) return;
+      clearTimeout(this.timer);
+      const delay = 1500 + Math.random() * 2600;
+      this.timer = setTimeout(() => {
+        if (!this.on) return;
+        this.pluck();
+        this.schedule();
+      }, delay);
+    },
+    pluck() {
+      if (!this.ctx || !this.on) return;
+      const ac = this.ctx;
+      const scale = this.scales[state.moodIndex] || this.scales[0];
+      const now = ac.currentTime + 0.02;
+      let freq = scale[Math.floor(Math.random() * scale.length)];
+      if (Math.random() < 0.16) freq /= 2;
+      const osc = ac.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const harmonic = ac.createOscillator();
+      harmonic.type = 'sine';
+      harmonic.frequency.value = freq * 2.005;
+      const env = ac.createGain();
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(0.15, now + 0.018);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 3.2);
+      const hg = ac.createGain();
+      hg.gain.value = 0.16;
+      osc.connect(env);
+      harmonic.connect(hg);
+      hg.connect(env);
+      let out = env;
+      if (typeof ac.createStereoPanner === 'function') {
+        const pan = ac.createStereoPanner();
+        pan.pan.value = Math.random() * 0.8 - 0.4;
+        env.connect(pan);
+        out = pan;
+      }
+      out.connect(this.noteBus);
+      osc.start(now);
+      harmonic.start(now);
+      osc.stop(now + 3.4);
+      harmonic.stop(now + 3.4);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          harmonic.disconnect();
+          hg.disconnect();
+          env.disconnect();
+          if (out !== env) out.disconnect();
+        } catch (e) { /* 无妨 */ }
+      };
+    },
+    splash(pan) {
+      if (!this.ctx || !this.on) return;
+      const ac = this.ctx;
+      if (ac.state !== 'running') return;
+      const now = ac.currentTime + 0.01;
+      const osc = ac.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(620 + Math.random() * 380, now);
+      osc.frequency.exponentialRampToValueAtTime(230, now + 0.16);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.09, now + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+      let out = g;
+      osc.connect(g);
+      if (typeof ac.createStereoPanner === 'function') {
+        const p = ac.createStereoPanner();
+        p.pan.value = clamp(pan || 0, -1, 1);
+        g.connect(p);
+        out = p;
+      }
+      out.connect(this.noteBus);
+      osc.start(now);
+      osc.stop(now + 0.55);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          g.disconnect();
+          if (out !== g) out.disconnect();
+        } catch (e) { /* 无妨 */ }
+      };
+    }
+  };
+
+  /* ---------- DOM 与界面 ---------- */
+  function grabUi() {
+    mainCanvas = document.getElementById('art');
+    mainCtx = mainCanvas.getContext('2d');
+    ui = {
+      veil: document.getElementById('veil'),
+      moodName: document.getElementById('moodName'),
+      seedLabel: document.getElementById('seedLabel'),
+      btnAbout: document.getElementById('btnAbout'),
+      btnMood: document.getElementById('btnMood'),
+      btnRegen: document.getElementById('btnRegen'),
+      btnAudio: document.getElementById('btnAudio'),
+      btnSave: document.getElementById('btnSave'),
+      btnShare: document.getElementById('btnShare'),
+      hint: document.getElementById('hint'),
+      toast: document.getElementById('toast'),
+      dialog: document.getElementById('aboutDialog'),
+      aboutClose: document.getElementById('aboutClose')
+    };
+  }
+
+  function displaySeed(seed) {
+    return (seed >>> 0).toString(36).toUpperCase().padStart(6, '0');
+  }
+
+  function randomSeed() {
+    try {
+      const a = new Uint32Array(1);
+      crypto.getRandomValues(a);
+      return a[0] || 1;
+    } catch (e) {
+      return (Math.random() * 0xfffffffe + 1) >>> 0;
+    }
+  }
+
+  function newSeed(oldSeed) {
+    let s = randomSeed();
+    let guard = 0;
+    while (s === oldSeed && guard++ < 8) s = randomSeed();
+    return s;
+  }
+
+  function parseHash() {
+    const out = { seed: null, moodIndex: null };
+    const raw = location.hash.replace(/^#/, '');
+    if (!raw) return out;
+    let params;
+    try {
+      params = new URLSearchParams(raw);
+    } catch (e) {
+      return out;
+    }
+    const s = params.get('s');
+    if (s) {
+      const n = parseInt(s, 36);
+      if (Number.isFinite(n) && n >= 0 && n <= 0xffffffff) out.seed = n >>> 0;
+    }
+    const m = params.get('m');
+    if (m !== null && m !== '') {
+      const n = parseInt(m, 10);
+      if (Number.isInteger(n) && n >= 0 && n < MOODS.length) out.moodIndex = n;
+    }
+    return out;
+  }
+
+  function hashFor() {
+    return '#s=' + (state.seed >>> 0).toString(36) + '&m=' + state.moodIndex;
+  }
+
+  function updateHash() {
+    try {
+      history.replaceState(null, '', hashFor());
+    } catch (e) { /* 某些受限环境不允许改写地址 */ }
+  }
+
+  function shareUrl() {
+    const base = location.href.split('#')[0];
+    return base + hashFor();
+  }
+
+  function updateAudioButton(on) {
+    ui.btnAudio.setAttribute('aria-pressed', on ? 'true' : 'false');
+    ui.btnAudio.setAttribute('aria-label', on ? '关闭听泉音景' : '开启听泉音景');
+  }
+
+  function hideHint() {
+    if (ui.hint) ui.hint.classList.add('is-gone');
+    clearTimeout(hintTimer);
+  }
+
+  function toast(msg) {
+    hideHint();
+    if (!ui.toast) return;
+    ui.toast.textContent = msg;
+    ui.toast.classList.add('is-visible');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => ui.toast.classList.remove('is-visible'), 2800);
+  }
+
+  function updateCanvasLabel() {
+    if (!mainCanvas || !state.scene) return;
+    const mood = MOODS[state.moodIndex];
+    const poem = state.scene.poem.join('，');
+    mainCanvas.setAttribute(
+      'aria-label',
+      '生成式水墨山水：' + mood.name + '，题签「' + poem + '」，卷号 ' + displaySeed(state.seed) + '。'
+    );
+  }
+
+  function applyChrome() {
+    const pal = MOODS[state.moodIndex];
+    document.body.dataset.mood = pal.key;
+    document.documentElement.style.setProperty('--ui-fg', pal.chrome);
+    document.documentElement.style.setProperty('--ui-fg-soft', pal.chromeSoft);
+    document.documentElement.style.setProperty('--ui-glow', pal.uiGlow);
+    if (ui.moodName) ui.moodName.textContent = pal.name;
+    if (ui.seedLabel) ui.seedLabel.textContent = '卷 ' + displaySeed(state.seed);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', pal.sky[0]);
+    document.title = '墨境 · ' + pal.name + ' · 生成式山水';
+    if (ui.btnMood) ui.btnMood.setAttribute('aria-label', '更换天色（当前：' + pal.name + '）');
+    updateCanvasLabel();
+    updateHash();
+  }
+
+  function resizeLiveCanvas() {
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
+    // 高分屏上适当收敛像素密度：既保持清晰，也把整幅画的离屏内存控制在合理范围
+    const adaptive = Math.sqrt(6.5e6 / Math.max(1, w * h));
+    const dpr = clamp(Math.min(window.devicePixelRatio || 1, 2, adaptive), 1, 2);
+    state.W = w;
+    state.H = h;
+    state.dpr = dpr;
+    mainCanvas.width = Math.round(w * dpr);
+    mainCanvas.height = Math.round(h * dpr);
+    mainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function drawCurrentFrame() {
+    if (!state.scene) return;
+    mainCtx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    drawScene(mainCtx, state.scene, state.time, state.pointer.x, state.pointer.y, state.ripples, true);
+  }
+
+  function rebuildScene() {
+    resizeLiveCanvas();
+    const next = buildScene({
+      seed: state.seed,
+      moodIndex: state.moodIndex,
+      w: state.W,
+      h: state.H,
+      scale: state.dpr
+    });
+    disposeScene(state.scene);
+    state.scene = next;
+    updateCanvasLabel();
+    drawCurrentFrame();
+  }
+
+  async function withVeil(mutate) {
+    if (state.transitioning) return false;
+    state.transitioning = true;
+    hideHint();
+    if (ui.veil) ui.veil.classList.add('is-on');
+    await wait(state.reducedMotion ? 30 : 250);
+    try {
+      mutate();
+      state.ripples = [];
+      rebuildScene();
+      applyChrome();
+    } catch (err) {
+      console.error(err);
+      toast('这一卷没能展开，请再试一次');
+    } finally {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      if (ui.veil) ui.veil.classList.remove('is-on');
+      state.transitioning = false;
+      if (state.pendingResize) {
+        state.pendingResize = false;
+        rebuildScene();
+      }
+    }
+    return true;
+  }
+
+  async function regenerate() {
+    if (state.transitioning) return;
+    const next = newSeed(state.seed);
+    await withVeil(() => { state.seed = next; });
+  }
+
+  async function cycleMood() {
+    if (state.transitioning) return;
+    const next = (state.moodIndex + 1) % MOODS.length;
+    await withVeil(() => { state.moodIndex = next; });
+  }
+
+  async function toggleAudio() {
+    hideHint();
+    try {
+      const on = await Soundscape.toggle();
+      updateAudioButton(on);
+      toast(on ? '听泉已开启 · 建议戴上耳机' : '听泉已静默');
+    } catch (err) {
+      updateAudioButton(false);
+      toast('这个环境暂时无法奏响泉声');
+    }
+  }
+
+  function canvasToBlob(canvas) {
+    return new Promise((resolve, reject) => {
+      if (typeof canvas.toBlob === 'function') {
+        canvas.toBlob((blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error('toBlob returned null'));
+        }, 'image/png');
+      } else {
+        try {
+          const data = canvas.toDataURL('image/png');
+          const bin = atob(data.split(',')[1]);
+          const len = bin.length;
+          const bytes = new Uint8Array(len);
+          for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+          resolve(new Blob([bytes], { type: 'image/png' }));
+        } catch (err) {
+          reject(err);
+        }
+      }
+    });
+  }
+
+  function downloadBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 8000);
+  }
+
+  async function exportImage() {
+    if (exporting || !state.scene) return;
+    exporting = true;
+    hideHint();
+    try {
+      const seed = state.seed;
+      const moodIndex = state.moodIndex;
+      const W = state.W;
+      const H = state.H;
+      const time = state.time;
+      const px = state.pointer.x;
+      const py = state.pointer.y;
+      const name = '墨境_' + MOODS[moodIndex].name + '_' + displaySeed(seed) + '.png';
+      const outScale = clamp(3200 / Math.max(W, H), 1, 2);
+      toast('正在研墨…');
+      await wait(30);
+      const outScene = buildScene({ seed, moodIndex, w: W, h: H, scale: outScale });
+      const c = document.createElement('canvas');
+      c.width = Math.round(W * outScale);
+      c.height = Math.round(H * outScale);
+      const cx = c.getContext('2d');
+      cx.setTransform(outScale, 0, 0, outScale, 0, 0);
+      drawScene(cx, outScene, time, px, py, [], false);
+      disposeScene(outScene);
+      const blob = await canvasToBlob(c);
+      downloadBlob(blob, name);
+      const dims = c.width + ' × ' + c.height;
+      c.width = 0;
+      c.height = 0;
+      toast('已存图 · ' + dims);
+    } catch (err) {
+      console.error(err);
+      toast('存图失败，请再试一次');
+    } finally {
+      exporting = false;
+    }
+  }
+
+  async function copyShare() {
+    hideHint();
+    const url = shareUrl();
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(url);
+      } else {
+        throw new Error('clipboard unavailable');
+      }
+      toast('卷宗链接已复制 · 凭此可重现此景');
+    } catch (err) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        if (!ok) throw new Error('execCommand copy failed');
+        toast('卷宗链接已复制 · 凭此可重现此景');
+      } catch (err2) {
+        toast('复制失败，请手动复制地址栏链接');
+      }
+    }
+  }
+
+  function openAbout() {
+    hideHint();
+    if (!ui.dialog) return;
+    if (typeof ui.dialog.showModal === 'function') {
+      if (!ui.dialog.open) ui.dialog.showModal();
+    } else {
+      ui.dialog.setAttribute('open', '');
+    }
+  }
+
+  function closeAbout() {
+    if (!ui.dialog) return;
+    if (typeof ui.dialog.close === 'function') {
+      if (ui.dialog.open) ui.dialog.close();
+    } else {
+      ui.dialog.removeAttribute('open');
+    }
+  }
+
+  async function toggleFullscreen() {
+    try {
+      const active = document.fullscreenElement || document.webkitFullscreenElement;
+      if (!active) {
+        const rootEl = document.documentElement;
+        const request = rootEl.requestFullscreen || rootEl.webkitRequestFullscreen;
+        if (!request) throw new Error('fullscreen unsupported');
+        await request.call(rootEl);
+      } else {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (!exit) throw new Error('fullscreen unsupported');
+        await exit.call(document);
+      }
+    } catch (err) {
+      toast('当前环境不支持全屏');
+    }
+  }
+
+  function bindEvents() {
+    if (ui.btnAbout) ui.btnAbout.addEventListener('click', openAbout);
+    if (ui.btnMood) ui.btnMood.addEventListener('click', cycleMood);
+    if (ui.btnRegen) ui.btnRegen.addEventListener('click', regenerate);
+    if (ui.btnAudio) ui.btnAudio.addEventListener('click', toggleAudio);
+    if (ui.btnSave) ui.btnSave.addEventListener('click', exportImage);
+    if (ui.btnShare) ui.btnShare.addEventListener('click', copyShare);
+    if (ui.aboutClose) ui.aboutClose.addEventListener('click', closeAbout);
+    if (ui.dialog) {
+      ui.dialog.addEventListener('click', (e) => {
+        if (e.target === ui.dialog) closeAbout();
+      });
+    }
+
+    // 鼠标 / 触摸点按后释放焦点，让空格等全局快捷键始终按预期工作；
+    // 键盘用户（Enter / 空格激活按钮）仍保留焦点与可见焦点环。
+    document.addEventListener('click', (e) => {
+      if (e.detail <= 0) return;
+      const target = e.target;
+      const btn = target && target.closest ? target.closest('button') : null;
+      if (btn) btn.blur();
+    });
+
+    function setPointer(e) {
+      state.pointer.tx = clamp((e.clientX / state.W) * 2 - 1, -1, 1);
+      state.pointer.ty = clamp((e.clientY / state.H) * 2 - 1, -1, 1);
+    }
+    mainCanvas.addEventListener('pointermove', setPointer);
+    mainCanvas.addEventListener('pointerdown', (e) => {
+      hideHint();
+      setPointer(e);
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (!state.scene) return;
+      const x = e.clientX;
+      const y = e.clientY;
+      if (y > state.scene.waterY + 2) {
+        state.ripples.push({
+          x, y,
+          start: state.time,
+          scale: clamp(Math.min(state.W, state.H) / 700, 0.7, 1.4)
+        });
+        if (state.ripples.length > 10) state.ripples.shift();
+        if (Soundscape.on) {
+          Soundscape.splash(clamp((x / state.W) * 1.4 - 0.7, -0.7, 0.7));
+        }
+      }
+    });
+    mainCanvas.addEventListener('pointerleave', () => {
+      state.pointer.tx = 0;
+      state.pointer.ty = 0;
+    });
+    window.addEventListener('blur', () => {
+      state.pointer.tx = 0;
+      state.pointer.ty = 0;
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (ui.dialog && ui.dialog.open) return;
+      const target = e.target;
+      if (target && target.closest && target.closest('button, a, input, textarea, select')) {
+        if (e.key === ' ' || e.key === 'Enter') return;
+      }
+      if (e.repeat) return;
+      const key = e.key.toLowerCase();
+      if (key === ' ') {
+        e.preventDefault();
+        regenerate();
+      } else if (key === 'm') {
+        cycleMood();
+      } else if (key === 'a') {
+        toggleAudio();
+      } else if (key === 's') {
+        e.preventDefault();
+        exportImage();
+      } else if (key === 'c') {
+        copyShare();
+      } else if (key === 'i') {
+        e.preventDefault();
+        openAbout();
+      } else if (key === 'f') {
+        e.preventDefault();
+        toggleFullscreen();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (!state.scene) return;
+        if (state.transitioning) {
+          state.pendingResize = true;
+          return;
+        }
+        resizeLiveCanvas();
+        rebuildScene();
+      }, 180);
+    });
+
+    window.addEventListener('hashchange', () => {
+      if (state.transitioning) return;
+      const parsed = parseHash();
+      const seed = parsed.seed !== null ? parsed.seed : state.seed;
+      const moodIndex = parsed.moodIndex !== null ? parsed.moodIndex : state.moodIndex;
+      if (seed === state.seed && moodIndex === state.moodIndex) return;
+      state.seed = seed;
+      state.moodIndex = moodIndex;
+      state.ripples = [];
+      rebuildScene();
+      applyChrome();
+    });
+  }
+
+  function frame(now) {
+    const dt = Math.min(0.06, Math.max(0, (now - lastFrame) / 1000));
+    lastFrame = now;
+    if (state.scene) {
+      state.time += dt * (state.reducedMotion ? 0.25 : 1);
+      const k = 1 - Math.exp(-dt * 3.2);
+      state.pointer.x += (state.pointer.tx - state.pointer.x) * k;
+      state.pointer.y += (state.pointer.ty - state.pointer.y) * k;
+      if (state.ripples.length) {
+        state.ripples = state.ripples.filter((r) => state.time - r.start < 2.5);
+      }
+      drawCurrentFrame();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function boot() {
+    grabUi();
+    state.reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const parsed = parseHash();
+    state.seed = parsed.seed !== null ? parsed.seed : randomSeed();
+    if (parsed.moodIndex !== null) {
+      state.moodIndex = parsed.moodIndex;
+    } else {
+      const hour = new Date().getHours();
+      state.moodIndex = hour >= 5 && hour < 11 ? 0 : hour >= 11 && hour < 17 ? 1 : 2;
+    }
+    resizeLiveCanvas();
+    rebuildScene();
+    applyChrome();
+    bindEvents();
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (ui.veil) ui.veil.classList.remove('is-on');
+      });
+    });
+
+    hintTimer = setTimeout(hideHint, 9000);
+    lastFrame = performance.now();
+    requestAnimationFrame(frame);
+  }
+
+  try {
+    boot();
+  } catch (err) {
+    console.error(err);
+    const veil = document.getElementById('veil');
+    if (veil) {
+      veil.classList.add('is-on');
+      veil.innerHTML = '<div style="position:absolute;inset:0;display:grid;place-items:center;padding:32px;text-align:center;font-family:\'Songti SC\',\'STSong\',serif;line-height:2;color:#1e2d2b">这幅画卷需要较新的浏览器来展开。<br>请使用新版 Safari、Chrome 或 Edge 打开。</div>';
+    }
+  }
+
+})();
+</script>
+</body>
+</html>
